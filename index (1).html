@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Mes notes</title>
+<meta name="theme-color" content="#f6f5f1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--mute:#6d6b65;--line:#e2dfd7;--accent:#1f6f5c;--on:#fff;--link:#1a5fb4;color-scheme:light}
+:root[data-theme=dark]{--bg:#121413;--card:#1d201f;--ink:#ecebe6;--mute:#9b9d97;--line:#31352f;--accent:#5cc2a6;--on:#08231c;--link:#8ab8ff;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Roboto,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button,select{background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+button.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+input[type=search],textarea,input.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.screen{display:flex;flex-direction:column;height:100dvh;max-width:700px;margin:0 auto}
+.row{display:flex;gap:8px;align-items:center}
+.grow{flex:1;min-width:0}
+header{padding:calc(10px + env(safe-area-inset-top)) 12px 8px;display:grid;gap:8px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.chips button{flex:none;border-radius:99px;min-height:36px;padding:0 13px;font-size:14px}
+#menu{display:grid;gap:6px}
+#list{flex:1;overflow-y:auto;padding:4px 12px 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:8px;overflow-wrap:anywhere}
+.meta{display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:13px}
+.meta button{min-height:32px;border:0;background:none;padding:0 6px;color:var(--mute)}
+.meta button.on{color:var(--accent)}
+.body{white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.check{display:flex;gap:10px;align-items:center;min-height:36px}
+.check input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
+.done{text-decoration:line-through;color:var(--mute)}
+a{color:var(--link)}
+.empty{color:var(--mute);text-align:center;padding:40px 16px}
+#capture{border-top:1px solid var(--line);padding:8px 12px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px}
+#quick{resize:none;max-height:30dvh}
+#editor .bar{padding:calc(10px + env(safe-area-inset-top)) 12px 8px}
+#content{flex:1;overflow-y:auto;padding:0 12px 16px;display:flex;flex-direction:column;gap:8px}
+#content textarea{flex:1;min-height:45dvh;resize:none}
+#links{display:flex;flex-wrap:wrap;gap:8px}
+#links a{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;overflow-wrap:anywhere}
+#toast{position:fixed;left:12px;right:12px;bottom:150px;max-width:676px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#toast button{background:none;color:inherit;border-color:var(--mute)}
+</style>
+</head>
+<body>
+<main id="home" class="screen">
+  <header>
+    <div class="row">
+      <input id="search" class="grow" type="search" placeholder="Rechercher dans mes notes" aria-label="Rechercher">
+      <button id="menuBtn" aria-label="Menu">⋮</button>
+    </div>
+    <div id="menu" hidden>
+      <button id="themeBtn"></button>
+      <button id="exportBtn">Sauvegarder mes notes (exporter)</button>
+      <button id="importBtn">Restaurer une sauvegarde (importer)</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div id="filters" class="chips"></div>
+  </header>
+  <section id="list"></section>
+  <footer id="capture">
+    <div id="types" class="chips"></div>
+    <textarea id="quick" rows="2" aria-label="Nouvelle note"></textarea>
+    <div class="row">
+      <button id="bigBtn">Plein écran</button>
+      <button id="addBtn" class="primary grow">Ajouter</button>
+    </div>
+  </footer>
+</main>
+
+<main id="editor" class="screen" hidden>
+  <div class="bar row">
+    <button id="backBtn" aria-label="Retour">←</button>
+    <select id="typeSel" class="grow" aria-label="Type de note"></select>
+    <button id="pinBtn">Épingler</button>
+    <button id="copyBtn">Copier</button>
+    <button id="delBtn" aria-label="Supprimer">🗑</button>
+  </div>
+  <div id="content"></div>
+</main>
+
+<div id="toast" role="status" hidden></div>
+
+<script>
+const KEY='sadeck-notes-v1', DRAFT=KEY+'-draft', THEME=KEY+'-theme', QTYPE=KEY+'-type';
+const TYPES={idee:'💡 Idée',note:'📝 Note',liste:'☑️ Liste',info:'🔗 Info'};
+const HINTS={idee:'Une idée ? Écris-la ici…',note:'Ta note…',liste:'Une ligne = une case à cocher',info:'Un lien, un numéro, une info…'};
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+
+const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
+const write=(k,v)=>{try{localStorage.setItem(k,v);return true}catch{toast("Impossible d'enregistrer : stockage plein ou bloqué.");return false}};
+
+let notes=[], filter='tout', quickType=TYPES[read(QTYPE)]?read(QTYPE):'idee', current=null;
+
+function clean(n){
+  if(!n||typeof n!=='object'||typeof n.id!=='string'||!TYPES[n.type])return null;
+  return {id:n.id,type:n.type,text:String(n.text||''),
+    items:Array.isArray(n.items)?n.items.map(i=>({t:String(i&&i.t||''),done:!!(i&&i.done)})):[],
+    pinned:!!n.pinned,created:+n.created||Date.now(),updated:+n.updated||Date.now()};
+}
+function load(){
+  const raw=read(KEY); if(!raw)return;
+  try{notes=JSON.parse(raw).map(clean).filter(Boolean)}
+  catch{write(KEY+'-recup-'+Date.now(),raw)}
+}
+const save=()=>write(KEY,JSON.stringify(notes));
+const newNote=(type,text)=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),type,
+  text:type==='liste'?'':text,
+  items:type==='liste'?text.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({t,done:false})):[],
+  pinned:false,created:Date.now(),updated:Date.now()});
+const plain=n=>n.type==='liste'?n.items.map(i=>(i.done?'[x] ':'[ ] ')+i.t).join('\n'):n.text;
+const isEmpty=n=>n.type==='liste'?!n.items.some(i=>i.t.trim()):!n.text.trim();
+const fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+
+/* liens et numéros cliquables */
+const RX=/(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|\+?\d[\d ().-]{6,}\d)/g;
+function linkFor(s){
+  if(/^(https?:|www\.)/.test(s))return s.startsWith('www.')?'https://'+s:s;
+  if(s.replace(/\D/g,'').length<8)return null;
+  return 'tel:'+s.replace(/[^\d+]/g,'');
+}
+const anchor=(href,label)=>el('a',{href,textContent:label,target:href.startsWith('tel:')?'_self':'_blank',rel:'noopener',onclick:e=>e.stopPropagation()});
+const linkify=text=>text.split(RX).map((part,i)=>{const h=i%2&&linkFor(part);return h?anchor(h,part):part});
+
+/* liste principale */
+function chips(box,entries,active,pick){
+  box.replaceChildren(...entries.map(([k,label])=>el('button',{textContent:label,className:k===active?'on':'',onclick:()=>pick(k)})));
+}
+function render(){
+  chips($('filters'),[['tout','Tout'],...Object.entries(TYPES)],filter,k=>{filter=k;render()});
+  chips($('types'),Object.entries(TYPES),quickType,k=>{quickType=k;write(QTYPE,k);render()});
+  $('quick').placeholder=HINTS[quickType];
+  const q=fold($('search').value.trim());
+  const shown=notes.filter(n=>(filter==='tout'||n.type===filter)&&(!q||fold(plain(n)).includes(q)))
+    .sort((a,b)=>b.pinned-a.pinned||b.updated-a.updated);
+  $('list').replaceChildren(...shown.map(card));
+  if(!shown.length)$('list').append(el('p',{className:'empty',textContent:notes.length?'Aucune note ne correspond.':'Aucune note pour le moment. Écris la première en bas.'}));
+}
+function card(n){
+  const date=new Date(n.updated).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const pin=el('button',{textContent:n.pinned?'📌 Épinglée':'Épingler',className:n.pinned?'on':'',
+    onclick:e=>{e.stopPropagation();n.pinned=!n.pinned;save();render()}});
+  const c=el('article',{className:'card',tabIndex:0,onclick:()=>openNote(n),onkeydown:e=>{if(e.key==='Enter'&&e.target===c)openNote(n)}},
+    el('div',{className:'meta'},el('span',{textContent:TYPES[n.type]+' · '+date}),pin));
+  if(n.type==='liste'){
+    n.items.slice(0,6).forEach(item=>{
+      const box=el('input',{type:'checkbox',checked:item.done,onchange:()=>{item.done=box.checked;n.updated=Date.now();save();render()}});
+      c.append(el('label',{className:'check',onclick:e=>e.stopPropagation()},box,el('span',{textContent:item.t,className:item.done?'done':''})));
+    });
+    if(n.items.length>6)c.append(el('div',{className:'meta',textContent:'+ '+(n.items.length-6)+' autres'}));
+  }else c.append(el('div',{className:'body'},...linkify(n.text)));
+  return c;
+}
+
+/* saisie rapide */
+function grow(){const q=$('quick');q.style.height='auto';q.style.height=q.scrollHeight+2+'px'}
+function takeDraft(){const v=$('quick').value.trim();$('quick').value='';write(DRAFT,'');grow();return v}
+$('quick').oninput=()=>{write(DRAFT,$('quick').value);grow()};
+$('addBtn').onclick=()=>{
+  if(!$('quick').value.trim()){$('quick').focus();return}
+  const n=newNote(quickType,takeDraft());
+  notes.push(n);
+  if(!save())return;
+  filter='tout';$('search').value='';render();$('list').scrollTop=0;toast('Note enregistrée');
+};
+$('bigBtn').onclick=()=>{const n=newNote(quickType,takeDraft());notes.push(n);save();openNote(n)};
+$('search').oninput=render;
+
+/* éditeur */
+function openNote(n){
+  current=n;history.pushState({note:n.id},'');
+  $('home').hidden=true;$('editor').hidden=false;drawEditor();
+}
+function touch(){current.updated=Date.now();save()}
+function drawEditor(focusItem){
+  const n=current;
+  $('typeSel').value=n.type;
+  $('pinBtn').textContent=n.pinned?'📌':'Épingler';
+  $('pinBtn').className=n.pinned?'on':'';
+  const box=$('content');box.replaceChildren();
+  if(n.type==='liste'){
+    if(!n.items.length)n.items.push({t:'',done:false});
+    n.items.forEach((item,i)=>{
+      const check=el('input',{type:'checkbox',checked:item.done,ariaLabel:'Fait',onchange:()=>{item.done=check.checked;touch();drawEditor()}});
+      const field=el('input',{className:'item grow'+(item.done?' done':''),value:item.t,placeholder:'Élément',enterKeyHint:'next',
+        oninput:()=>{item.t=field.value;touch()},
+        onkeydown:e=>{if(e.key==='Enter'){e.preventDefault();n.items.splice(i+1,0,{t:'',done:false});touch();drawEditor(i+1)}}});
+      const del=el('button',{textContent:'✕',ariaLabel:'Retirer',onclick:()=>{n.items.splice(i,1);touch();drawEditor()}});
+      box.append(el('div',{className:'check'},check,field,del));
+    });
+    box.append(el('button',{textContent:'+ Ajouter un élément',onclick:()=>{n.items.push({t:'',done:false});touch();drawEditor(n.items.length-1)}}));
+    if(focusItem!==undefined)box.querySelectorAll('input.item')[focusItem].focus();
+  }else{
+    const links=el('div',{id:'links'});
+    const showLinks=()=>links.replaceChildren(...(n.text.match(RX)||[]).map(s=>{const h=linkFor(s);return h?anchor(h,(h.startsWith('tel:')?'📞 ':'🌐 ')+s):''}));
+    const area=el('textarea',{value:n.text,placeholder:HINTS[n.type],oninput:()=>{n.text=area.value;touch();showLinks()}});
+    showLinks();box.append(area,links);
+  }
+}
+function closeEditor(){
+  if(!current)return;
+  if(current.type==='liste')current.items=current.items.filter(i=>i.t.trim());
+  if(isEmpty(current))notes=notes.filter(n=>n!==current);
+  save();current=null;
+  $('editor').hidden=true;$('home').hidden=false;render();
+}
+addEventListener('popstate',closeEditor);
+$('backBtn').onclick=()=>history.back();
+$('typeSel').append(...Object.entries(TYPES).map(([value,textContent])=>el('option',{value,textContent})));
+$('typeSel').onchange=()=>{
+  const n=current,to=$('typeSel').value;
+  if(to==='liste'&&n.type!=='liste'){n.items=n.text.split('\n').filter(s=>s.trim()).map(t=>({t,done:false}));n.text=''}
+  else if(to!=='liste'&&n.type==='liste'){n.text=n.items.map(i=>i.t).filter(Boolean).join('\n');n.items=[]}
+  n.type=to;touch();drawEditor();
+};
+$('pinBtn').onclick=()=>{current.pinned=!current.pinned;touch();drawEditor()};
+$('copyBtn').onclick=async()=>{
+  try{await navigator.clipboard.writeText(plain(current));toast('Copié')}
+  catch{toast('Copie impossible')}
+};
+$('delBtn').onclick=()=>{
+  const gone=current;
+  notes=notes.filter(n=>n!==gone);save();history.back();
+  if(!isEmpty(gone))toast('Note supprimée','Annuler',()=>{notes.push(gone);save();render()});
+};
+
+/* message temporaire */
+let timer;
+function toast(msg,action,fn){
+  const t=$('toast');clearTimeout(timer);
+  t.replaceChildren(el('span',{textContent:msg}));
+  if(action)t.append(el('button',{textContent:action,onclick:()=>{t.hidden=true;fn()}}));
+  t.hidden=false;timer=setTimeout(()=>t.hidden=true,action?6000:2000);
+}
+
+/* thème */
+function setTheme(t){
+  document.documentElement.dataset.theme=t;
+  document.querySelector('meta[name=theme-color]').content=t==='dark'?'#121413':'#f6f5f1';
+  $('themeBtn').textContent=t==='dark'?'☀️ Passer au thème clair':'🌙 Passer au thème sombre';
+}
+$('themeBtn').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';write(THEME,t);setTheme(t)};
+$('menuBtn').onclick=()=>$('menu').hidden=!$('menu').hidden;
+
+/* sauvegarde et restauration */
+$('exportBtn').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify(notes,null,2)],{type:'application/json'}));
+  el('a',{href:url,download:'mes-notes-'+new Date().toISOString().slice(0,10)+'.json'}).click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $('menu').hidden=true;toast('Fichier dans Téléchargements');
+};
+$('importBtn').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  try{
+    const incoming=JSON.parse(await f.text()).map(clean).filter(Boolean);
+    const byId=new Map(notes.map(n=>[n.id,n]));
+    incoming.forEach(n=>{const old=byId.get(n.id);if(!old||n.updated>old.updated)byId.set(n.id,n)});
+    notes=[...byId.values()];
+    if(save()){render();toast(incoming.length+' note(s) lue(s)')}
+  }catch{toast("Ce fichier n'est pas une sauvegarde valide.")}
+  $('file').value='';$('menu').hidden=true;
+};
+
+setTheme(read(THEME)||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+load();
+$('quick').value=read(DRAFT)||'';
+render();grow();
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
